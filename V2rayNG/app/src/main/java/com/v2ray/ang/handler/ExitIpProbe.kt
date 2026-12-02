@@ -30,11 +30,12 @@ object ExitIpProbe {
     /** Keep at most four private cores alive at once. */
     private val gate = Semaphore(4)
 
-    /** IP-echo services tried in order (ipapi.co dropped: it answers 403 to most VPN exits). */
+    /** IP-echo services tried in order. The panel endpoint answers first and is exact;
+     *  ip-api and ipwho.is agree on this server (FI). api.ip.sb (US) and api.country.is (DE)
+     *  mislabel it, so they are gone. ipapi.co is out: it answers 403 to most VPN exits. */
     internal val endpoints = listOf(
         AppConfig.IP_API_URL,
         "http://ip-api.com/json/?fields=status,countryCode,query",
-        "https://api.country.is/",
         "https://ipwho.is/",
     )
 

@@ -519,6 +519,11 @@
     <string name="title_pref_fragment_length">Fragment Length (min-max)</string>
     <string name="title_pref_fragment_interval">Fragment Interval (min-max)</string>
     <string name="title_pref_fragment_enabled">Enable Fragment</string>
+    <string name="title_pref_auto_failover">Auto-protect connection</string>
+    <string name="summary_pref_auto_failover">If the tunnel carries no traffic, turn on TLS fragment and then switch to the fastest server</string>
+    <string name="toast_auto_protect_fragment">Connection looked blocked — TLS fragment enabled, reconnecting</string>
+    <string name="toast_failover_switch">Server blocked — switched to %1$s</string>
+    <string name="toast_failover_none">Connection blocked and no alternative server is reachable</string>
     <string name="title_pref_fragment_maxsplit">Fragment Max Split</string>
     <string name="title_observatory_settings">Observatory Settings</string>
     <string name="title_pref_observatory_least_ping_interval">leastPing Interval</string>

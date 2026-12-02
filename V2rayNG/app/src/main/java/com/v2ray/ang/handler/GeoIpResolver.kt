@@ -136,7 +136,7 @@ object GeoIpResolver {
 
     private val geoEndpoints = listOf(
         "https://ipwho.is/%s",
-        "https://ipapi.co/%s/json/",
+        "http://ip-api.com/json/%s?fields=status,countryCode",
     )
 
     private fun lookupIp(ip: String, httpPort: Int): String? {

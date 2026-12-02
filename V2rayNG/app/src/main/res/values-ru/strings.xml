@@ -420,6 +420,11 @@
     <string name="title_pref_fragment_length">Длина фрагмента (от — до)</string>
     <string name="title_pref_fragment_interval">Интервал фрагментов (от — до)</string>
     <string name="title_pref_fragment_enabled">Использовать фрагментирование</string>
+    <string name="title_pref_auto_failover">Автозащита соединения</string>
+    <string name="summary_pref_auto_failover">Если туннель не передаёт трафик, включить TLS-фрагментацию и переключиться на самый быстрый сервер</string>
+    <string name="toast_auto_protect_fragment">Соединение заблокировано — включена TLS-фрагментация, переподключение</string>
+    <string name="toast_failover_switch">Сервер заблокирован — переключено на %1$s</string>
+    <string name="toast_failover_none">Соединение заблокировано, альтернативные серверы недоступны</string>
     <string name="title_pref_fragment_maxsplit">Максимальное число фрагментов</string>
     <string name="title_observatory_settings">Настройки контроля соединений</string>
     <string name="title_pref_observatory_least_ping_interval">Интервал leastPing</string>

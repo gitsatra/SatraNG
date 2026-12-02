@@ -514,6 +514,11 @@
     <string name="title_pref_fragment_length">طول قطعه (حداقل-حداکثر)</string>
     <string name="title_pref_fragment_interval">فاصلهٔ قطعه‌ها (حداقل-حداکثر)</string>
     <string name="title_pref_fragment_enabled">فعال کردن Fragment</string>
+    <string name="title_pref_auto_failover">محافظت خودکار از اتصال</string>
+    <string name="summary_pref_auto_failover">اگر تونل ترافیک نداشت، Fragment روشن می‌شود و بعد به سریع‌ترین سرور سوییچ می‌کند</string>
+    <string name="toast_auto_protect_fragment">اتصال فیلتر به نظر می‌رسید — Fragment روشن شد و دوباره وصل می‌شود</string>
+    <string name="toast_failover_switch">سرور فیلتر شد — به %1$s سوییچ شد</string>
+    <string name="toast_failover_none">اتصال فیلتر شد و سرور جایگزینی در دسترس نیست</string>
     <string name="title_pref_fragment_maxsplit">حداکثر تعداد قطعه‌ها</string>
     <string name="title_observatory_settings">تنظیمات پایش اتصال (Observatory)</string>
     <string name="title_pref_observatory_least_ping_interval">فاصله leastPing</string>

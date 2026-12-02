@@ -135,7 +135,8 @@ fun SettingsScreen(
     val isDark = LocalDarkTheme.current
 
     var localDns by rememberMmkvBool(AppConfig.PREF_LOCAL_DNS_ENABLED, AppConfig.DEFAULT_LOCAL_DNS_ENABLED)
-    var fakeDns by rememberMmkvBool(AppConfig.PREF_FAKE_DNS_ENABLED, false)
+    var fakeDns by rememberMmkvBool(AppConfig.PREF_FAKE_DNS_ENABLED, true)
+    var autoFailover by rememberMmkvBool(AppConfig.PREF_AUTO_FAILOVER, true)
     var appendHttpProxy by rememberMmkvBool(AppConfig.PREF_APPEND_HTTP_PROXY, AppConfig.DEFAULT_APPEND_HTTP_PROXY)
     var vpnDns by rememberMmkvString(AppConfig.PREF_VPN_DNS, "")
     var vpnBypassLan by rememberMmkvString(AppConfig.PREF_VPN_BYPASS_LAN, AppConfig.DEFAULT_VPN_BYPASS_LAN)
@@ -569,6 +570,12 @@ fun SettingsScreen(
                 }
                 SettingsDestination.Fragment -> {
                     run {
+                        SettingsSwitchItem(
+                        title = stringResource(R.string.title_pref_auto_failover),
+                        summary = stringResource(R.string.summary_pref_auto_failover),
+                        checked = autoFailover,
+                        onCheckedChange = { autoFailover = it }
+                        )
                         SettingsSwitchItem(
                         title = stringResource(R.string.title_pref_fragment_enabled),
                         checked = fragment,

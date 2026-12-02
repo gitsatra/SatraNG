@@ -103,6 +103,18 @@ object SecurityAudit {
         }
     }
     fun tunnelGet(url: String): String? = runCatching { get(url) }.getOrNull()
+
+    /**
+     * True when a real request through the running core succeeds. Used by the auto-protect ladder to notice a
+     * connection that "started" but carries nothing because the server/SNI is blocked.
+     */
+    fun quickTunnelProbe(): Boolean = runCatching {
+        OkHttpClient.Builder()
+            .proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", SettingsManager.getSocksPort())))
+            .connectTimeout(5, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).build()
+            .newCall(Request.Builder().url("http://cp.cloudflare.com/generate_204").build())
+            .execute().use { it.code in 200..499 }
+    }.getOrDefault(false)
     private fun tryGet(url: String, direct: Boolean = false) = runCatching { get(url, direct) }.getOrNull()
 
     /** Runs every check in order; [emit] is called on the caller's thread as each one finishes. IO thread. */

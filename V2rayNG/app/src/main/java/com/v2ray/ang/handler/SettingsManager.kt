@@ -41,6 +41,7 @@ object SettingsManager {
         ensureDefaultSettings()
         migrateLegacyLocalPorts()
         seedSatraTunnelDefaults()
+        seedAntiFilterDefaults()
         migrateAppendHttpProxyLanSafe()
         migrateToXrayEngine()
         migrateSubscriptionAutoUpdate()
@@ -566,6 +567,21 @@ object SettingsManager {
         }
         MmkvManager.encodeSettings(AppConfig.PREF_SATRA_LOCAL_PORTS_MIGRATED, true)
     }
+
+    /**
+     * Seed the Hiddify-style anti-filter defaults once: fake DNS on (local DNS is already on), and the
+     * automatic fragment/failover ladder that protects a connection when the first server is blocked.
+     */
+    private fun seedAntiFilterDefaults() {
+        if (MmkvManager.decodeSettingsBool(PREF_SATRA_ANTIFILTER_SEEDED, false)) {
+            return
+        }
+        ensureDefaultBool(AppConfig.PREF_FAKE_DNS_ENABLED, true)
+        ensureDefaultBool(AppConfig.PREF_AUTO_FAILOVER, true)
+        MmkvManager.encodeSettings(PREF_SATRA_ANTIFILTER_SEEDED, true)
+    }
+
+    private const val PREF_SATRA_ANTIFILTER_SEEDED = "pref_satra_antifilter_v1"
 
     /**
      * Seed stronger full-device tunnel defaults once for installs that never set these keys.

@@ -27,6 +27,7 @@ object AppConfig {
     const val PREF_BYPASS_APPS = "pref_bypass_apps"
     const val PREF_LOCAL_DNS_ENABLED = "pref_local_dns_enabled"
     const val PREF_FAKE_DNS_ENABLED = "pref_fake_dns_enabled"
+    const val PREF_AUTO_FAILOVER = "pref_auto_failover"
     const val PREF_APPEND_HTTP_PROXY = "pref_append_http_proxy"
     const val PREF_LOCAL_DNS_PORT = "pref_local_dns_port"
     const val PREF_VPN_DNS = "pref_vpn_dns"
@@ -77,6 +78,11 @@ object AppConfig {
     const val PREF_DNS_HOSTS = "pref_dns_hosts"
     const val PREF_DELAY_TEST_URL = "pref_delay_test_url"
     const val PREF_IP_API_URL = "pref_ip_api_url"
+
+    /** One-time invalidation of cached exit countries. Bump when the geo source changes so
+     *  every config is measured again instead of keeping a flag from the old provider. */
+    const val PREF_GEO_EPOCH = "pref_geo_epoch"
+    const val GEO_EPOCH = "own-endpoint-2026-11"
     const val PREF_LOGLEVEL = "pref_core_loglevel"
     const val PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD = "pref_outbound_domain_resolve_method"
     const val PREF_MODE = "pref_mode"
@@ -157,7 +163,9 @@ object AppConfig {
     const val OBSERVATORY_LEAST_LOAD_TIMEOUT = "30s"
 
     //    const val IP_API_URL = "https://speed.cloudflare.com/meta"
-    const val IP_API_URL = "https://api.ip.sb/geoip"
+    // Own panel endpoint: answers the real exit IP + country, so geo does not depend on
+    // third-party databases that mislabel this server (api.ip.sb said New York/US, country.is DE).
+    const val IP_API_URL = "https://cdn1.giftbax.ir/geoip"
 
     /** DNS server addresses. */
     const val DNS_PROXY = "https://cloudflare-dns.com/dns-query"

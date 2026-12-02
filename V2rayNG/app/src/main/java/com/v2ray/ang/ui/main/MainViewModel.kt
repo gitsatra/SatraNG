@@ -28,6 +28,7 @@ import com.v2ray.ang.handler.ImportClassifier
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SmartPick
+import com.v2ray.ang.handler.SecurityAudit
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.UsagePeriods
 import com.v2ray.ang.handler.UsageStore
@@ -247,6 +248,8 @@ class MainViewModel(
         collectServiceEvents()
         setupGroupTab()
         collectDataChanges()
+        // Measure exit countries on launch: stale caches are dropped first by locateMissing().
+        locateMissing()
     }
 
     /**
@@ -312,7 +315,21 @@ class MainViewModel(
     /** Configs without a measured exit country (new imports first), excluding recent failures. */
     fun locateMissing() {
         viewModelScope.launch(ioDispatcher) {
+            resetStaleGeoOnce()
             locateServers(MmkvManager.decodeActiveServerList().asReversed(), recheck = false)
+        }
+    }
+
+    /**
+     * Drops exit countries cached by an older geo source (e.g. the provider that labelled this
+     * server "New York"), once per [AppConfig.GEO_EPOCH], so the first launch after an update
+     * measures everything again with the panel endpoint.
+     */
+    private fun resetStaleGeoOnce() {
+        if (MmkvManager.decodeSettingsString(AppConfig.PREF_GEO_EPOCH) == AppConfig.GEO_EPOCH) return
+        MmkvManager.encodeSettings(AppConfig.PREF_GEO_EPOCH, AppConfig.GEO_EPOCH)
+        for (guid in MmkvManager.decodeAllServerList()) {
+            MmkvManager.clearServerGeo(guid)
         }
     }
 
@@ -383,6 +400,12 @@ class MainViewModel(
     private var reconnectAttempt = 0
     @Volatile private var expectUserStop = false
 
+    // Auto-protect ladder (fake DNS is handled by CoreConfigManager from PREF_FAKE_DNS_ENABLED):
+    // 0 = first check, 1 = fragment enabled, 2 = failed over to another config.
+    private var ladderJob: Job? = null
+    private var ladderStage = 0
+    private var ladderRestarting = false
+
     private fun handleServiceEvent(event: MainServiceEvent) {
         when (event) {
             MainServiceEvent.StateRunning -> updateRunningState(true, clearTestingText = false)
@@ -398,6 +421,9 @@ class MainViewModel(
                 MmkvManager.encodeSettings(AppConfig.PREF_USER_REQUESTED_STOP, false)
                 _uiState.update { it.copy(autoReconnecting = false) }
                 refreshExitGeoForSelectedServer()
+                if (!ladderRestarting) ladderStage = 0
+                ladderRestarting = false
+                scheduleLadder()
                 // Fresh latency through the live tunnel, so Home never shows a ping measured
                 // before connecting (or on another network). Short wait lets the core settle.
                 viewModelScope.launch {
@@ -415,6 +441,7 @@ class MainViewModel(
             MainServiceEvent.StateStopSuccess -> {
                 updateRunningState(false)
                 maybeScheduleAutoReconnect()
+                if (!ladderRestarting) resetLadder()
             }
             is MainServiceEvent.MeasureDelayResult -> {
                 if (!uiState.value.isRunning || !testRequests.completeCurrent(event.requestId)) return
@@ -1332,6 +1359,7 @@ class MainViewModel(
     }
 
     fun updateSelectedGuid(guid: String) {
+        resetLadder()
         dataSource.setSelectServer(guid)
         _uiState.update { it.copy(selectedGuid = guid) }
         refreshSelectedRow()
@@ -1498,6 +1526,83 @@ class MainViewModel(
             delay(SINGLE_PING_TIMEOUT_MS)
             _uiState.update { it.copy(pinging = it.pinging - guid) }
         }
+    }
+
+    private fun resetLadder() {
+        ladderJob?.cancel()
+        ladderJob = null
+        ladderStage = 0
+        ladderRestarting = false
+    }
+
+    /**
+     * Hiddify-style auto-protect: after the tunnel reports started, prove it carries traffic. If it does not,
+     * turn on TLS fragmentation and restart once; if it still does not, switch to the fastest measured config.
+     * Controlled by the "Auto switch server / auto protect" setting and disabled while a manual test runs.
+     */
+    private fun scheduleLadder() {
+        ladderJob?.cancel()
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_FAILOVER, true) != true) return
+        ladderJob = viewModelScope.launch {
+            delay(LADDER_PROBE_DELAY_MS)
+            if (!uiState.value.isRunning || uiState.value.isTesting) return@launch
+            val ok = withContext(Dispatchers.IO) { SecurityAudit.quickTunnelProbe() }
+            if (ok) {
+                ladderStage = 0
+                return@launch
+            }
+            if (!uiState.value.isRunning) return@launch
+            val current = uiState.value.selectedGuid ?: return@launch
+            when (ladderStage) {
+                0 -> {
+                    if (MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, false) == true) {
+                        escalateToFailover(current)
+                        return@launch
+                    }
+                    MmkvManager.encodeSettings(AppConfig.PREF_FRAGMENT_ENABLED, true)
+                    ladderStage = 1
+                    LogUtil.i(AppConfig.TAG, "auto-protect: tunnel silent, enabling TLS fragment")
+                    toast(R.string.toast_auto_protect_fragment)
+                    ladderRestarting = true
+                    dataSource.sendMsg2Service(AppConfig.MSG_STATE_RESTART, "")
+                }
+
+                1 -> escalateToFailover(current)
+                else -> ladderStage = 0
+            }
+        }
+    }
+
+    private fun escalateToFailover(currentGuid: String) {
+        val next = pickFailoverCandidate(currentGuid)
+        if (next == null) {
+            toast(R.string.toast_failover_none)
+            ladderStage = 0
+            return
+        }
+        ladderStage = 2
+        LogUtil.i(AppConfig.TAG, "auto-protect: switching to $next")
+        dataSource.setSelectServer(next)
+        _uiState.update { it.copy(selectedGuid = next) }
+        refreshSelectedRow()
+        val name = dataSource.decodeServerConfig(next)?.remarks.orEmpty()
+        toast(dataSource.getString(R.string.toast_failover_switch, name))
+        ladderRestarting = true
+        dataSource.sendMsg2Service(AppConfig.MSG_STATE_RESTART, "")
+    }
+
+    /** Fastest measured active config other than the current one (first remaining config when none was measured). */
+    private fun pickFailoverCandidate(currentGuid: String): String? {
+        val all = MmkvManager.decodeActiveServerList()
+        if (all.size < 2) return null
+        val measured = all.asSequence()
+            .filter { it != currentGuid }
+            .map { it to (MmkvManager.decodeServerAffiliationInfo(it)?.testDelayMillis ?: 0L) }
+            .filter { it.second > 0L }
+            .sortedBy { it.second }
+            .map { it.first }
+            .firstOrNull()
+        return measured ?: all.firstOrNull { it != currentGuid }
     }
 
     fun testCurrentServerRealPing() {
@@ -1819,6 +1924,7 @@ class MainViewModel(
 
     private companion object {
         private const val POST_CONNECT_PING_DELAY_MS = 1_500L
+        private const val LADDER_PROBE_DELAY_MS = 8_000L
         const val CONNECT_TIMEOUT_MS = 30_000L
         const val DISCONNECT_TIMEOUT_MS = 6_000L
         const val FAILED_SHOWN_MS = 3_600L

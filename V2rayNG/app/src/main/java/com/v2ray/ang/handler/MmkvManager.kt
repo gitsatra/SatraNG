@@ -601,7 +601,6 @@ object MmkvManager {
         serverAffStorage.encode(guid, JsonUtil.toJson(aff))
     }
 
-    /** Records that a geo lookup was attempted now, so failures are retried with a backoff. */
     /** Forgets a measured exit country and the attempt backoff, so the next locate run re-measures. */
     fun clearServerGeo(guid: String) {
         if (guid.isBlank()) return
@@ -614,6 +613,7 @@ object MmkvManager {
         serverAffStorage.encode(guid, JsonUtil.toJson(aff))
     }
 
+    /** Records that a geo lookup was attempted now, so failures are retried with a backoff. */
     fun markServerGeoAttempt(guid: String) {
         if (guid.isBlank()) return
         val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()

@@ -1,28 +1,18 @@
 package com.v2ray.ang.handler
 
-import android.content.Context
-import androidx.work.Constraints
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkerParameters
-import androidx.work.multiprocess.RemoteWorkManager
-import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
-import com.v2ray.ang.dto.SubscriptionUpdateMessage
 import com.v2ray.ang.dto.entities.SubscriptionItem
-import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.util.LogUtil
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
  * Hybrid subscription quota: remote baseline + local core traffic delta between syncs.
  *
  * displayUsed = baselineUsed + localDeltaBytes
- * Pull-to-refresh / successful sub update resets baseline from Subscription-Userinfo.
- * A 15-minute WorkManager task refreshes subscriptions and logs baseline vs remote drift.
+ * Pull-to-refresh / a successful subscription update resets the baseline from
+ * Subscription-Userinfo. syncing is driven by the subscription updater (periodic work plus
+ * on-open/pull refresh) instead of an extra 15-minute wake-up that re-downloaded every
+ * subscription and started the update service again.
  */
 object HybridUsageTracker {
 
@@ -30,8 +20,6 @@ object HybridUsageTracker {
     private const val KEY_BASELINE_AT = "hybrid_sub_baseline_at_"
     private const val KEY_LOCAL_DELTA = "hybrid_local_delta_bytes"
     private const val KEY_ACTIVE_SUB = "hybrid_local_delta_sub_id"
-    private const val WORK_NAME = "hybrid_quota_sync_15m"
-    private const val SYNC_INTERVAL_MINUTES = 15L
 
     data class DisplayUsage(
         val displayUsed: Long,
@@ -150,45 +138,4 @@ object HybridUsageTracker {
         }
     }
 
-    fun schedulePeriodicSync(context: Context = AngApplication.application) {
-        val request = PeriodicWorkRequestBuilder<QuotaSyncTask>(
-            SYNC_INTERVAL_MINUTES,
-            TimeUnit.MINUTES,
-            // Flex window lets WorkManager batch this with other jobs instead of waking on its own.
-            5L,
-            TimeUnit.MINUTES,
-        )
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .setRequiresBatteryNotLow(true)
-                    .build(),
-            )
-            .addTag(WORK_NAME)
-            .build()
-        RemoteWorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            request,
-        )
-        LogUtil.i(AppConfig.TAG, "HybridUsage: scheduled 15m quota sync")
-    }
-
-    class QuotaSyncTask(context: Context, params: WorkerParameters) :
-        CoroutineWorker(context, params) {
-        override suspend fun doWork(): Result {
-            val ids = MmkvManager.decodeSubscriptions()
-                .filter { it.subscription.enabled && it.subscription.url.isNotEmpty() }
-                .map { it.guid }
-            if (ids.isEmpty()) return Result.success()
-            MessageHelper.sendMsg2SubscriptionService(
-                applicationContext,
-                SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, true, ids),
-            )
-            // Discrepancy logging happens when AngConfigManager finishes each update
-            // via [onRemoteSync] after headers are applied.
-            LogUtil.d(AppConfig.TAG, "HybridUsage: 15m sync requested for ${ids.size} subs")
-            return Result.success()
-        }
-    }
 }

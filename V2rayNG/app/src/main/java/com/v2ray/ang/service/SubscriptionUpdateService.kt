@@ -45,7 +45,9 @@ class SubscriptionUpdateService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        CoreNativeManager.initCoreEnv(this)
+        // The native core is initialized lazily by the paths that actually use it (optional
+        // post-update tests, or a proxy fallback fetch). Loading libgojni here would pull the
+        // Go runtime into :tasks for every plain subscription download.
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -158,6 +160,8 @@ class SubscriptionUpdateService : Service() {
 
     private suspend fun testSubscriptionServers(sub: SubscriptionCache) {
         val subId = sub.guid
+        // Only the test phase needs the core; the caller already runs on the service's IO scope.
+        runCatching { CoreNativeManager.initCoreEnv(this) }
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: starting test phase for ${sub.subscription.remarks}")
         showNotification(
             context = this,

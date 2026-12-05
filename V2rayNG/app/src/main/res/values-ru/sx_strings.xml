@@ -7,6 +7,15 @@
     <string name="sx_notif_warn_body">Использовано %1$s из %2$s (%3$s).</string>
     <string name="sx_notif_global_title">Лимит трафика достигнут</string>
     <string name="sx_notif_global_body">Вы израсходовали лимит %1$s на %2$s, поэтому VPN отключён.</string>
+    <string name="sx_notif_idle_title">VPN отключён</string>
+    <string name="sx_notif_idle_body">Экран долго был выключен и трафик отсутствовал, поэтому VPN отключён для экономии батареи.</string>
+    <string name="sx_set_idle_stop">Отключать при простое</string>
+    <string name="sx_set_idle_stop_sub">VPN отключается, если экран выключен и трафика нет в течение выбранного времени</string>
+    <string name="sx_set_idle_after">Время простоя</string>
+    <string name="sx_idle_30m">30 мин</string>
+    <string name="sx_idle_1h">1 час</string>
+    <string name="sx_idle_2h">2 часа</string>
+    <string name="sx_idle_4h">4 часа</string>
     <string name="sx_period_today">сегодня</string>
     <string name="sx_period_this_week">на этой неделе</string>
     <string name="sx_period_this_month">в этом месяце</string>

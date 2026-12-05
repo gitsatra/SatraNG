@@ -22,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.SecurityCheck
 import com.v2ray.ang.handler.SecurityAudit
@@ -96,11 +96,11 @@ internal fun rowPhase(item: SecurityCheck.Item, measured: Set<SecurityCheck.Item
 private fun AuditScreen(onBack: () -> Unit) {
     val c = Satra.colors
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val results by SecurityAudit.live.collectAsState()
-    val running by SecurityAudit.running.collectAsState()
-    val started by SecurityAudit.started.collectAsState()
+    val results by SecurityAudit.live.collectAsStateWithLifecycle()
+    val running by SecurityAudit.running.collectAsStateWithLifecycle()
+    val started by SecurityAudit.started.collectAsStateWithLifecycle()
     var offline by remember { mutableStateOf(false) }
-    val homeTor by com.v2ray.ang.ui.home.ExitIpChipCache.tor.collectAsState()
+    val homeTor by com.v2ray.ang.ui.home.ExitIpChipCache.tor.collectAsStateWithLifecycle()
     val tor = homeTor || (!running && SecurityAudit.torExit && results.isNotEmpty())
     val scroll = androidx.compose.foundation.rememberScrollState()
     LaunchedEffect(running, tor) { if (!running && tor && results.isNotEmpty()) scroll.animateScrollTo(scroll.maxValue) }

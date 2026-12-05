@@ -19,7 +19,6 @@ import com.v2ray.ang.dto.AppInfo
 import com.v2ray.ang.handler.AppCategory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.apppicker.AppListViewModel
 
@@ -68,8 +68,8 @@ fun AppPickerSheet(
 ) {
     val vm: AppListViewModel = viewModel()
     LaunchedEffect(Unit) { vm.ensureLoaded() }
-    val apps by vm.apps.collectAsState()
-    val loading by vm.loading.collectAsState()
+    val apps by vm.apps.collectAsStateWithLifecycle()
+    val loading by vm.loading.collectAsStateWithLifecycle()
     SatraSheet(onDismiss = onDismiss) {
         AppPickerContent(title, apps, loading, selected, multi, onResult, disabled, onPickCategory, disabledCategories)
     }

@@ -27,7 +27,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -228,7 +227,7 @@ fun RoutingSettingScreen(
     val c = Satra.colors
     val context = LocalContext.current
     val rulesets by viewModel.rulesetsFlow.collectAsStateWithLifecycle()
-    val domainStrategy by domainStrategyState.collectAsState()
+    val domainStrategy by domainStrategyState.collectAsStateWithLifecycle()
     var showMenu by remember { mutableStateOf(false) }
     var confirmPreset by remember { mutableStateOf<RoutingPreset?>(null) }
     var pickStrategy by remember { mutableStateOf(false) }

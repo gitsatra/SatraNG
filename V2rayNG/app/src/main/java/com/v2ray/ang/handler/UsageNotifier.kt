@@ -55,6 +55,18 @@ object UsageNotifier {
         post(ctx, BASE_ID + 0x1000 + (rule.id.hashCode() and 0xfff), title, body, null, null, emptyList())
     }
 
+    /** The tunnel was stopped by the idle auto-stop setting; tell the user it was deliberate. */
+    fun idleStopped(context: Context) {
+        val ctx = AppLocaleManager.localizedContext(context)
+        post(
+            ctx,
+            BASE_ID + 0x3000,
+            ctx.getString(R.string.sx_notif_idle_title),
+            ctx.getString(R.string.sx_notif_idle_body),
+            null, null, emptyList(),
+        )
+    }
+
     fun globalExceeded(context: Context, limit: GlobalLimit) {
         val ctx = AppLocaleManager.localizedContext(context)
         val title = ctx.getString(R.string.sx_notif_global_title)

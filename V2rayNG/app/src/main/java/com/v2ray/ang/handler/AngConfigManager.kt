@@ -515,6 +515,8 @@ object AngConfigManager {
      */
     private fun fetchViaBestConfigs(direct: UrlContentRequest): com.v2ray.ang.dto.UrlContentResult? {
         val ctx = com.v2ray.ang.AngApplication.application
+        // Only this filtered-direct fallback needs a private native core.
+        runCatching { com.v2ray.ang.core.CoreNativeManager.initCoreEnv(ctx) }
         val best = MmkvManager.decodeAllServerList()
             .mapNotNull { g -> MmkvManager.decodeServerAffiliationInfo(g)?.testDelayMillis?.takeIf { it > 0 }?.let { g to it } }
             .sortedBy { it.second }.map { it.first }

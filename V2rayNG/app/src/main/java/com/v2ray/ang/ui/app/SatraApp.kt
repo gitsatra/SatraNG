@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.handler.ApkUpdateCache
@@ -95,8 +95,8 @@ fun SatraApp(
 ) {
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     LaunchedEffect(initialTab) { tab = initialTab }
-    val state by mainVm.uiState.collectAsState()
-    val live by mainVm.liveState.collectAsState()
+    val state by mainVm.uiState.collectAsStateWithLifecycle()
+    val live by mainVm.liveState.collectAsStateWithLifecycle()
     val holder = rememberSaveableStateHolder()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -122,7 +122,7 @@ fun SatraApp(
                     holder.SaveableStateProvider(current) {
                         when (current) {
                             Tabs.Home -> {
-                                val week by usageVm.week.collectAsState()
+                                val week by usageVm.week.collectAsStateWithLifecycle()
                                 // Mode captured when the connection came up, so a later unapplied change doesn't lie.
                                 // Keyed on the session start too: a quick reconnect (mode switch) may never flip isRunning.
                                 val proxyOnly = rememberSaveable(state.isRunning, live.sessionStartMs) { state.isRunning && com.v2ray.ang.handler.ProxyEndpoints.isProxyOnlyMode() }
@@ -133,13 +133,17 @@ fun SatraApp(
                                 var smartTip by androidx.compose.runtime.remember {
                                     androidx.compose.runtime.mutableStateOf(!com.v2ray.ang.handler.MmkvManager.decodeSettingsBool(com.v2ray.ang.handler.RoutingPolicy.PREF_TIP_SEEN, false))
                                 }
-                                val russia = androidx.compose.runtime.remember { com.v2ray.ang.handler.RoutingPolicy.isRussia(com.v2ray.ang.handler.MmkvManager.decodeRoutingRulesets()) }
+                                // One decode per composition entry instead of an MMKV read + JSON parse
+                                // on every recomposition (the live flow recomposes this once a second).
+                                val rulesets = androidx.compose.runtime.remember { com.v2ray.ang.handler.MmkvManager.decodeRoutingRulesets() }
+                                val russia = androidx.compose.runtime.remember(rulesets) { com.v2ray.ang.handler.RoutingPolicy.isRussia(rulesets) }
+                                val china = androidx.compose.runtime.remember(rulesets) { com.v2ray.ang.handler.RoutingPolicy.isChina(rulesets) }
                                 val tipSeen = {
                                     smartTip = false
                                     com.v2ray.ang.handler.MmkvManager.encodeSettings(com.v2ray.ang.handler.RoutingPolicy.PREF_TIP_SEEN, true)
                                     Unit
                                 }
-                                val mode by com.v2ray.ang.handler.ModeEngine.mode.collectAsState()
+                                val mode by com.v2ray.ang.handler.ModeEngine.mode.collectAsStateWithLifecycle()
                                 LaunchedEffect(Unit) { com.v2ray.ang.handler.ModeEngine.current() }
                                 HomeScreen(
                                     mode = mode,
@@ -150,7 +154,7 @@ fun SatraApp(
                                         nav.reconnectForModeChange()
                                     },
                                     smartRoutingOn = smartOn,
-                                    smartRegion = if (russia) com.v2ray.ang.ui.home.SmartRegion.Russia else if (com.v2ray.ang.handler.RoutingPolicy.isChina(com.v2ray.ang.handler.MmkvManager.decodeRoutingRulesets())) com.v2ray.ang.ui.home.SmartRegion.China else com.v2ray.ang.ui.home.SmartRegion.Iran,
+                                    smartRegion = if (russia) com.v2ray.ang.ui.home.SmartRegion.Russia else if (china) com.v2ray.ang.ui.home.SmartRegion.China else com.v2ray.ang.ui.home.SmartRegion.Iran,
                                     smartTip = smartTip,
                                     onSmartRouting = { on ->
                                         smartOn = on; tipSeen()

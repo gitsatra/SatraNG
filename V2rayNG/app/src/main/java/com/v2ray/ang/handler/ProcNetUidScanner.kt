@@ -24,6 +24,13 @@ object ProcNetUidScanner {
     private val cache = ConcurrentHashMap<String, Pair<Int, Long>>()
     private const val CACHE_TTL_MS = 15_000L
 
+    /**
+     * Android 10+ SELinux denies `/proc/net` to untrusted apps, and the denial lasts for the whole
+     * process. Opening the tables after that only burns syscalls and writes an auditd line for each
+     * path (four per flow on a busy tunnel), so the first failed read latches this off.
+     */
+    private val tablesReadable = java.util.concurrent.atomic.AtomicBoolean(true)
+
     private data class SocketRow(val uid: Int, val localPort: Int, val remotePort: Int)
 
     /** UID to number of sockets currently listed. */
@@ -108,7 +115,13 @@ object ProcNetUidScanner {
      * Field index 1 = local, 2 = rem, 7 = uid (see kernel net/ipv4/proc.c).
      */
     private fun readRows(path: String): List<SocketRow> {
-        val lines = runCatching { File(path).readLines() }.getOrNull() ?: return emptyList()
+        if (!tablesReadable.get()) return emptyList()
+        val file = File(path)
+        val lines = if (file.canRead()) runCatching { file.readLines() }.getOrNull() else null
+        if (lines == null) {
+            tablesReadable.set(false)
+            return emptyList()
+        }
         val out = ArrayList<SocketRow>(lines.size)
         for (i in 1 until lines.size) {
             val parts = lines[i].trim().split(Regex("\\s+"))

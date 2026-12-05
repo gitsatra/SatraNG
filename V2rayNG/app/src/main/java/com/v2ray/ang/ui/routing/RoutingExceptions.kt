@@ -16,7 +16,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +30,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.IranApps
 import com.v2ray.ang.ui.compose.satra.SatraSwitch
@@ -88,7 +88,7 @@ internal fun RoutingExceptionsSection() {
 private fun ReconnectPrompt() {
     val c = Satra.colors
     val ctx = LocalContext.current
-    val tick by SettingsChangeManager.dataChanges.collectAsState()
+    val tick by SettingsChangeManager.dataChanges.collectAsStateWithLifecycle()
     var dismissedAt by remember { mutableStateOf(tick) }
     val pending = tick != dismissedAt && com.v2ray.ang.core.CoreServiceManager.isRunning()
     if (!pending) return

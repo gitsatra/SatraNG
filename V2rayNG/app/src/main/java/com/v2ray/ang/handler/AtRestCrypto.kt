@@ -26,7 +26,11 @@ object AtRestCrypto {
     }
 
     interface Stores {
-        /** Every key -> raw value (base64), or null when the store can't be read. */
+        /**
+         * Every key -> a fingerprint of its stored value (the value's byte length), or null
+         * when the store can't be read. Implementations must not decode the value: numeric
+         * keys cannot be decoded as strings or byte arrays.
+         */
         fun snapshot(id: String, key: String?): Map<String, String>?
         fun reKey(id: String, from: String?, to: String?): Boolean
         fun backup(ids: List<String>): Boolean

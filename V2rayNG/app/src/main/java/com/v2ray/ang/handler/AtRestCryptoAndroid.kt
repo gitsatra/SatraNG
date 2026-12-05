@@ -3,7 +3,6 @@ package com.v2ray.ang.handler
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.Base64
 import com.tencent.mmkv.MMKV
 import java.io.File
 import java.io.RandomAccessFile
@@ -102,11 +101,19 @@ internal class MmkvStores(context: Context) : AtRestCrypto.Stores {
 
     private fun open(id: String, key: String?): MMKV = MMKV.mmkvWithID(id, MMKV.MULTI_PROCESS_MODE, key)
 
+    /**
+     * Per-key fingerprint, not the decoded value: MMKV stores numbers and booleans as bare
+     * varints, and `decodeBytes` on one of those throws inside the native layer, which logs
+     * "InvalidProtocolBuffer truncatedMessage" for every numeric key on every app start
+     * (~400 lines on a normal install). The stored byte length identifies a key's value for
+     * the read-back checks in [AtRestCrypto] and costs no allocation, unlike decoding and
+     * base64-encoding every value in five stores before the first frame.
+     */
     override fun snapshot(id: String, key: String?): Map<String, String>? = try {
         val kv = open(id, key)
         val keys = kv.allKeys().orEmpty()
         val out = HashMap<String, String>(keys.size)
-        for (k in keys) out[k] = kv.decodeBytes(k)?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: ""
+        for (k in keys) out[k] = kv.getValueSize(k).toString()
         kv.close()
         out
     } catch (e: Exception) {

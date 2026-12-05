@@ -25,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.border
 import androidx.compose.animation.animateContentSize
@@ -49,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.ModeEngine
 import com.v2ray.ang.handler.ModeEngine.Mode
@@ -79,7 +79,7 @@ object ModeSheetRequest { val open = kotlinx.coroutines.flow.MutableStateFlow(fa
 internal fun ModeBar(current: Mode, onPick: (Mode) -> Unit, modifier: Modifier = Modifier) {
     val c = Satra.colors
     var reveal by remember { mutableIntStateOf(-1) }
-    val req by ModeSheetRequest.open.collectAsState()
+    val req by ModeSheetRequest.open.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf(false) }
     LaunchedEffect(req) { if (req) { sheet = true; ModeSheetRequest.open.value = false } }
     val on = current != Mode.NORMAL

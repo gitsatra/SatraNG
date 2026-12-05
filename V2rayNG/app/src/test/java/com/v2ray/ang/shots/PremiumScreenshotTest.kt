@@ -40,6 +40,7 @@ import com.v2ray.ang.ui.usage.EditorTarget
 import com.v2ray.ang.ui.usage.LimitEditorSheet
 import com.v2ray.ang.ui.subs.EditSheet
 import com.v2ray.ang.ui.servers.ServerActionsSheet
+import com.v2ray.ang.ui.servers.ServerUsageSummary
 import com.v2ray.ang.ui.usage.GlobalRow
 import com.v2ray.ang.ui.usage.RuleRow
 import com.v2ray.ang.ui.usage.UsageActions
@@ -118,6 +119,8 @@ class PremiumScreenshotTest {
         override fun setLanguage(code: String) = Unit
         override fun setVpnMode(vpn: Boolean) = Unit
         override fun setSpeedNotification(on: Boolean) = Unit
+        override fun setAutoSelect(on: Boolean) = Unit
+        override fun setSubUpdateOnOpen(on: Boolean) = Unit
         override fun setSmartConnect(on: Boolean) = Unit
         override fun setQuickConnect(on: Boolean) = Unit
         override fun setShowAdvanced(on: Boolean) = Unit
@@ -205,6 +208,9 @@ class PremiumScreenshotTest {
         object : org.junit.runners.model.Statement() {
             override fun evaluate() {
                 val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+                // MMKV's native library is not available on the JVM, so nothing in this harness may
+                // read the usage ledger; screens that show ledger data take it as an injected value.
+                runCatching { com.v2ray.ang.handler.MmkvManager.initialize(app) }
                 org.robolectric.Shadows.shadowOf(app.packageManager).addActivityIfNotPresent(
                     android.content.ComponentName(app.packageName, androidx.activity.ComponentActivity::class.java.name),
                 )
@@ -388,10 +394,10 @@ class PremiumScreenshotTest {
         EditSheet(null, "", "", noSubs, NoNav, {}, {})
     }
     @Test fun sheetServerActionsDark() = shot("sheet_server_actions", true, heightDp = 800, inlineSheets = true, still = true) {
-        ServerActionsSheet(rows[0], NoNav, {}, {})
+        ServerActionsSheet(rows[0], NoNav, {}, {}, usage = ServerUsageSummary(1_500_000, 3_200_000, 41_000_000, 88_000_000))
     }
     @Test fun sheetServerActionsFaLight() = shot("sheet_server_actions", false, "fa", heightDp = 800, inlineSheets = true, still = true) {
-        ServerActionsSheet(rows[0], NoNav, {}, {})
+        ServerActionsSheet(rows[0], NoNav, {}, {}, usage = ServerUsageSummary(1_500_000, 3_200_000, 41_000_000, 88_000_000))
     }
 
     // ---------- Legacy page kit (advanced settings, editors, per-app, about …) ----------

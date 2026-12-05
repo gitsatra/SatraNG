@@ -23,6 +23,8 @@ data class MoreUiState(
     val quickConnect: Boolean = false,
     val showAdvanced: Boolean = false,
     val subUpdateOnOpen: Boolean = true,
+    val idleStopEnabled: Boolean = true,
+    val idleStopMinutes: Long = 60,
 )
 
 /** State + writes for the Settings tab; keeps MMKV out of the composables. */
@@ -36,6 +38,8 @@ interface MoreActions {
     fun setQuickConnect(on: Boolean)
     fun setShowAdvanced(on: Boolean)
     fun setSubUpdateOnOpen(on: Boolean) = Unit
+    fun setIdleStopEnabled(on: Boolean) = Unit
+    fun setIdleStopMinutes(minutes: Long) = Unit
 }
 
 class MoreViewModel(app: Application) : AndroidViewModel(app), MoreActions {
@@ -52,6 +56,8 @@ class MoreViewModel(app: Application) : AndroidViewModel(app), MoreActions {
         quickConnect = MmkvManager.decodeSettingsBool(AppConfig.PREF_QUICK_CONNECT, false),
         showAdvanced = MmkvManager.decodeSettingsBool(AppConfig.PREF_SHOW_ADVANCED, false),
         subUpdateOnOpen = MmkvManager.decodeSettingsBool(AppConfig.PREF_SATRA_SUB_UPDATE_ON_OPEN, true),
+        idleStopEnabled = com.v2ray.ang.handler.IdleAutoStop.isEnabled(),
+        idleStopMinutes = com.v2ray.ang.handler.IdleAutoStop.timeoutMinutes(),
     )
 
     fun refresh() { _state.value = read() }
@@ -81,6 +87,16 @@ class MoreViewModel(app: Application) : AndroidViewModel(app), MoreActions {
     override fun setSubUpdateOnOpen(on: Boolean) {
         MmkvManager.encodeSettings(AppConfig.PREF_SATRA_SUB_UPDATE_ON_OPEN, on)
         _state.update { it.copy(subUpdateOnOpen = on) }
+    }
+
+    override fun setIdleStopEnabled(on: Boolean) {
+        MmkvManager.encodeSettings(com.v2ray.ang.handler.IdleAutoStop.PREF_ENABLED, on)
+        _state.update { it.copy(idleStopEnabled = on) }
+    }
+
+    override fun setIdleStopMinutes(minutes: Long) {
+        MmkvManager.encodeSettings(com.v2ray.ang.handler.IdleAutoStop.PREF_MINUTES, minutes)
+        _state.update { it.copy(idleStopMinutes = minutes) }
     }
 
     override fun setAutoSelect(on: Boolean) {

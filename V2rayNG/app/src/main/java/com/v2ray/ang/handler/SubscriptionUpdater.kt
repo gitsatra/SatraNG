@@ -106,10 +106,15 @@ object SubscriptionUpdater {
      * This is used to reset the periodic timer and prevent rapid rescheduling loops.
      */
     fun updateLastUpdatedAndReschedule(context: Context = AngApplication.application, subId: String) {
+        markUpdated(subId)
+        syncOne(context, subId)
+    }
+
+    /** Record that [subId] was just refreshed without replacing its periodic work. */
+    private fun markUpdated(subId: String) {
         val subItem = MmkvManager.decodeSubscription(subId) ?: return
         subItem.lastUpdated = System.currentTimeMillis()
         MmkvManager.encodeSubscription(subId, subItem)
-        syncOne(context, subId)
     }
 
     // -------------------------------------------------------------------------
@@ -156,7 +161,16 @@ object SubscriptionUpdater {
             initialDelayMillis = 5000L
         }
 
-        val request = PeriodicWorkRequestBuilder<UpdateTask>(intervalMinutes, TimeUnit.MINUTES)
+        // A flex window lets WorkManager run this together with other wake-ups instead of
+        // waking the device at an exact minute. Kept below the interval as the API requires.
+        val flexMinutes = (intervalMinutes / 5).coerceIn(5L, 30L).coerceAtMost(intervalMinutes - 1)
+
+        val request = PeriodicWorkRequestBuilder<UpdateTask>(
+            intervalMinutes,
+            TimeUnit.MINUTES,
+            flexMinutes,
+            TimeUnit.MINUTES,
+        )
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -199,7 +213,9 @@ object SubscriptionUpdater {
                 return Result.success()
             }
 
-            updateLastUpdatedAndReschedule(applicationContext, subId)
+            // Do not REPLACE the periodic request from inside its own worker: that resets the
+            // timer on every run and re-enqueues the request (extra database writes and wakes).
+            markUpdated(subId)
 
             MessageHelper.sendMsg2SubscriptionService(
                 applicationContext,

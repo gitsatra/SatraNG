@@ -69,6 +69,48 @@ object UsageSampler {
             var tickCount = 0
             var globalNotified = false
             val pm = app.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+
+            // Idle auto-stop state: when the screen went off, when real activity was last seen,
+            // and the sliding traffic window that separates a stream from a short sync burst.
+            val idleWindow = IdleAutoStop.TrafficWindow()
+            var screenOffSince = if (pm?.isInteractive == false) System.currentTimeMillis() else 0L
+            var lastActivity = System.currentTimeMillis()
+            var idleEnabled = IdleAutoStop.isEnabled()
+            var idleMinutes = IdleAutoStop.timeoutMinutes()
+            var idlePrefsRead = System.currentTimeMillis()
+
+            // Ledger writes are batched: multi-process MMKV encodes are synchronous, and a
+            // per-second write of day/hour/server/app counters costs more than the numbers gain.
+            var pendingUp = 0L
+            var pendingDown = 0L
+            var pendingSeconds = 0L
+            var pendingProxyUp = 0L
+            var pendingProxyDown = 0L
+            var lastLedgerFlush = System.currentTimeMillis()
+
+            // /proc scans and NetworkStats queries are far too expensive for a 1 Hz tick; the
+            // per-UID ledgers only need a coarse cadence (limits react within seconds).
+            var lastFillMs = 0L
+            var pendingFillProxy = 0L
+            val pendingFillExact = HashMap<Int, Long>()
+            var lastOsPoll = 0L
+            val exactSincePoll = HashMap<Int, Long>()
+
+            fun flushLedger(at: Long) {
+                if (pendingUp > 0L || pendingDown > 0L) UsageStore.addTraffic(at, pendingUp, pendingDown)
+                if (pendingSeconds > 0L) UsageStore.addConnectedSeconds(at, pendingSeconds)
+                val proxy = pendingProxyUp + pendingProxyDown
+                if (proxy > 0L) {
+                    HybridUsageTracker.addLocalDelta(proxy)
+                    UsageStore.addServerTraffic(serverGuid, proxy)
+                    UsageStore.addServerDay(at, serverGuid, pendingProxyUp, pendingProxyDown)
+                }
+                pendingUp = 0L; pendingDown = 0L; pendingSeconds = 0L
+                pendingProxyUp = 0L; pendingProxyDown = 0L
+                lastLedgerFlush = at
+            }
+
+            try {
             while (isActive) {
                 // Counters are cumulative, so a slower cadence with the screen off loses no bytes;
                 // it only cuts wakeups (nobody sees the 1 Hz numbers then).
@@ -120,17 +162,18 @@ object UsageSampler {
                     sessionDown += down
                     proxySinceAppSample += pUp + pDown
 
-                    UsageStore.addTraffic(now, up, down)
+                    pendingUp += up
+                    pendingDown += down
+                    pendingProxyUp += pUp
+                    pendingProxyDown += pDown
                     secondsCarry += dt
                     if (secondsCarry >= 1000L) {
-                        UsageStore.addConnectedSeconds(now, secondsCarry / 1000L)
+                        pendingSeconds += secondsCarry / 1000L
                         secondsCarry %= 1000L
                     }
-                    if (pUp + pDown > 0L) {
-                        HybridUsageTracker.addLocalDelta(pUp + pDown)
-                        UsageStore.addServerTraffic(serverGuid, pUp + pDown)
-                        UsageStore.addServerDay(now, serverGuid, pUp, pDown)
-                    }
+                    // Screen-off sampling is slow, so the flush cadence follows it.
+                    val flushEvery = if (pm?.isInteractive == false) 30_000L else 5_000L
+                    if (now - lastLedgerFlush >= flushEvery || pendingSeconds >= 60L) flushLedger(now)
 
                     UsageStore.publishLive(
                         LiveUsage(
@@ -144,6 +187,31 @@ object UsageSampler {
                         ),
                     )
 
+                    // Idle auto-stop: the screen has been off and no real traffic has moved for
+                    // the whole (configurable) window. A stream or download keeps it alive.
+                    if (now - idlePrefsRead >= 60_000L) {
+                        idlePrefsRead = now
+                        idleEnabled = IdleAutoStop.isEnabled()
+                        idleMinutes = IdleAutoStop.timeoutMinutes()
+                    }
+                    if (pm?.isInteractive == false) {
+                        if (screenOffSince == 0L) screenOffSince = now
+                        idleWindow.add(now, up + down)
+                        if (idleWindow.isActive()) lastActivity = now
+                    } else {
+                        screenOffSince = 0L
+                        lastActivity = now
+                    }
+                    if (IdleAutoStop.shouldStop(idleEnabled, now, screenOffSince, lastActivity, idleMinutes)) {
+                        LogUtil.i(
+                            AppConfig.TAG,
+                            "UsageSampler: idle ${idleMinutes}m with the screen off — stopping the VPN",
+                        )
+                        UsageNotifier.idleStopped(app)
+                        com.v2ray.ang.core.LauncherManager.stopService(app)
+                        return@launch
+                    }
+
                     // APP/CATEGORY quotas (universal for every package):
                     // 1) Exact datapath (appuid-* / lim-*) when ProcessFinder matched
                     // 2) OS/VPN NetworkStats growth — still moves when traffic is on proxy or block
@@ -156,19 +224,35 @@ object UsageSampler {
                     val exact = runCatching {
                         VpnAppUsageTracker.recordCoreUidBytes(now, byUid)
                     }.getOrDefault(emptyMap())
-                    runCatching {
-                        VpnAppUsageTracker.fillUnattributed(now, tickProxy, exact, blockedUids)
+                    if (tickProxy > 0L || exact.isNotEmpty()) {
+                        pendingFillProxy += tickProxy
+                        for ((uid, bytes) in exact) {
+                            pendingFillExact[uid] = (pendingFillExact[uid] ?: 0L) + bytes
+                            exactSincePoll[uid] = (exactSincePoll[uid] ?: 0L) + bytes
+                        }
+                    }
+                    if (now - lastFillMs >= 30_000L) {
+                        lastFillMs = now
+                        val fillProxy = pendingFillProxy
+                        val fillExact = HashMap(pendingFillExact)
+                        pendingFillProxy = 0L
+                        pendingFillExact.clear()
+                        runCatching {
+                            VpnAppUsageTracker.fillUnattributed(now, fillProxy, fillExact, blockedUids)
+                        }
                     }
 
                     val hasAppLimits = UsageRulesRepository.rules().any { it.enabled && it.matchesApps }
                     var appUidByTag = emptyMap<String, Long>()
-                    if (hasAppLimits) {
+                    if (hasAppLimits && now - lastOsPoll >= 15_000L) {
+                        lastOsPoll = now
                         // OS poll advances last-snapshot; skip duplicate Apps-list write (exact already
                         // recorded datapath bytes; OS bytes for limited UIDs go only into quotas).
                         val os = runCatching {
                             VpnAppUsageTracker.pollOsGrowth(app, now, recordToStore = false)
                         }.getOrDefault(emptyMap())
-                        val growth = VpnAppUsageTracker.mergeMaxGrowth(exact, os)
+                        val growth = VpnAppUsageTracker.mergeMaxGrowth(exactSincePoll, os)
+                        exactSincePoll.clear()
                         if (growth.isNotEmpty()) {
                             appUidByTag = UsageLimitEngine.appUidDeltasForRules(app, growth)
                         }
@@ -247,6 +331,10 @@ object UsageSampler {
                     LogUtil.e(AppConfig.TAG, "UsageSampler: tick failed", e)
                 }
             }
+            } finally {
+                // Flush whatever the last partial interval held (stop, crash-free cancel, idle stop).
+                runCatching { flushLedger(System.currentTimeMillis()) }
+            }
         }
     }
 
@@ -257,7 +345,7 @@ object UsageSampler {
         job = null
         if (!running) return
         appContext?.let { ctx -> scope.launch { runCatching { VpnAppUsageTracker.end(ctx) } } }
-        val live = UsageStore.live()
+        val live = UsageStore.lastLive()
         val end = System.currentTimeMillis()
         if (live.sessionStartMs > 0L) {
             val server = MmkvManager.getSelectServer()?.let { MmkvManager.decodeServerConfig(it)?.remarks }.orEmpty()
@@ -268,12 +356,10 @@ object UsageSampler {
 
     /** A previous daemon died without [stop]; keep its session instead of losing it. */
     private fun finalizeStaleSession() {
-        val raw = UsageStore.getBool("live:run", false)
-        val ts = UsageStore.getLong("live:ts", 0L)
-        val start = UsageStore.getLong("live:ss", 0L)
-        if (raw && start > 0L && ts > start) {
+        val last = UsageStore.lastLive()
+        if (last.running && last.sessionStartMs > 0L && last.updatedAt > last.sessionStartMs) {
             UsageStore.appendSession(
-                SessionRecord(start, ts, UsageStore.getLong("live:su", 0L), UsageStore.getLong("live:sd", 0L)),
+                SessionRecord(last.sessionStartMs, last.updatedAt, last.sessionUp, last.sessionDown),
             )
         }
         UsageStore.publishLive(LiveUsage(running = false, updatedAt = System.currentTimeMillis()))

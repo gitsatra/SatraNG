@@ -7,7 +7,6 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.v2ray.ang.AppConfig.ANG_PACKAGE
 import com.v2ray.ang.handler.AppLocaleManager
-import com.v2ray.ang.handler.HybridUsageTracker
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.compose.ThemeManager
@@ -49,9 +48,9 @@ class AngApplication : Application() {
         // Ensure critical preference defaults are present in MMKV early
         SettingsManager.initApp(this)
 
-        // Every process (:daemon, :tasks, :bg) runs onCreate; schedule periodic work once, from the UI process.
-        if (isMainProcess()) HybridUsageTracker.schedulePeriodicSync(this)
-
+        // Quota baselines are refreshed by the subscription auto-update and every manual/on-open
+        // refresh (see AngConfigManager.onRemoteSync); a separate 15-minute wake-up only duplicated
+        // those downloads, so it is not scheduled.
         // Initialize theme state from MMKV
         ThemeManager.refresh()
 

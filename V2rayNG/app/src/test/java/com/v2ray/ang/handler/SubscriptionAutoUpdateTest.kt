@@ -10,10 +10,10 @@ class SubscriptionAutoUpdateTest {
     private val now = 1_800_000_000_000L
 
     @Test
-    fun newSubscriptionsRefreshEvery15MinutesByDefault() {
+    fun newSubscriptionsRefreshEveryThreeHoursByDefault() {
         val s = SubscriptionItem(url = "https://x")
         assertTrue(s.autoUpdate)
-        assertEquals(15L, s.updateInterval)
+        assertEquals(180L, s.updateInterval)
     }
 
     @Test

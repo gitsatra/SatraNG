@@ -35,7 +35,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +48,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.ui.app.AppNav
@@ -85,8 +85,8 @@ private enum class ConfirmKind { RemoveAll, RemoveDuplicates, RemoveInvalid }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServersScreen(vm: MainViewModel, nav: AppNav) {
-    val state by vm.uiState.collectAsState()
-    val group by vm.serverGroupState(state.selectedGroupId).collectAsState()
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val group by vm.serverGroupState(state.selectedGroupId).collectAsStateWithLifecycle()
     val rows = remember(group.rows, state.hiddenGuids) { group.rows.filter { it.guid !in state.hiddenGuids }.distinctBy { it.guid } }
     var pullHint by remember { mutableStateOf(!com.v2ray.ang.handler.MmkvManager.decodeSettingsBool(PULL_HINT_KEY, false)) }
     ServersContent(
@@ -528,8 +528,26 @@ internal fun ServerSubtitle(row: ServerRowUiModel, onRetryLocation: () -> Unit) 
     }
 }
 
+/** Today's and the last 30 days' proxy traffic for one config, shown in the actions sheet. */
+internal data class ServerUsageSummary(val todayUp: Long, val todayDown: Long, val monthUp: Long, val monthDown: Long) {
+    companion object {
+        fun read(guid: String): ServerUsageSummary {
+            val (u1, d1) = com.v2ray.ang.handler.UsageStore.serverUsage(guid, 1)
+            val (u30, d30) = com.v2ray.ang.handler.UsageStore.serverUsage(guid, 30)
+            return ServerUsageSummary(u1, d1, u30, d30)
+        }
+    }
+}
+
 @Composable
-internal fun ServerActionsSheet(server: ServerRowUiModel, nav: AppNav, onAction: (MainAction) -> Unit, onDismiss: () -> Unit) {
+internal fun ServerActionsSheet(
+    server: ServerRowUiModel,
+    nav: AppNav,
+    onAction: (MainAction) -> Unit,
+    onDismiss: () -> Unit,
+    /** Injected in previews/tests that cannot open the MMKV ledger; read from the ledger otherwise. */
+    usage: ServerUsageSummary? = null,
+) {
     val c = Satra.colors
     SatraSheet(onDismiss = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -550,11 +568,10 @@ internal fun ServerActionsSheet(server: ServerRowUiModel, nav: AppNav, onAction:
                 row { SatraRow(stringResource(R.string.sx_ping_this), subtitle = stringResource(R.string.sx_ping_this_sub), icon = SatraIcons.Pulse, iconColor = c.accent, onClick = { onDismiss(); onAction(MainAction.PingServer(server.guid)) }) }
                 row { SatraRow(stringResource(R.string.sx_speed_test), subtitle = stringResource(R.string.sx_speed_test_sub), icon = SatraIcons.Bolt, iconColor = c.success, onClick = { onDismiss(); onAction(MainAction.SpeedTest(server.guid)) }) }
                 row {
-                    val (u1, d1) = remember(server.guid) { com.v2ray.ang.handler.UsageStore.serverUsage(server.guid, 1) }
-                    val (u30, d30) = remember(server.guid) { com.v2ray.ang.handler.UsageStore.serverUsage(server.guid, 30) }
+                    val u = usage ?: remember(server.guid) { ServerUsageSummary.read(server.guid) }
                     SatraRow(
                         stringResource(R.string.sx_server_usage),
-                        subtitle = stringResource(R.string.sx_server_usage_sub, com.v2ray.ang.ui.compose.satra.formatBytes(d1), com.v2ray.ang.ui.compose.satra.formatBytes(u1), com.v2ray.ang.ui.compose.satra.formatBytes(d30), com.v2ray.ang.ui.compose.satra.formatBytes(u30)),
+                        subtitle = stringResource(R.string.sx_server_usage_sub, com.v2ray.ang.ui.compose.satra.formatBytes(u.todayDown), com.v2ray.ang.ui.compose.satra.formatBytes(u.todayUp), com.v2ray.ang.ui.compose.satra.formatBytes(u.monthDown), com.v2ray.ang.ui.compose.satra.formatBytes(u.monthUp)),
                         icon = SatraIcons.Chart, iconColor = c.info, onClick = {},
                     )
                 }

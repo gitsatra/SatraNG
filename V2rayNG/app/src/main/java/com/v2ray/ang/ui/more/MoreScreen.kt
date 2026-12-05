@@ -19,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -48,14 +47,15 @@ import com.v2ray.ang.ui.main.MainViewModel
 import com.v2ray.ang.ui.settings.SettingsDestination
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private class Spec(val title: String, val subtitle: String?, val keywords: String, val content: GroupScope.() -> Unit)
 private class Section(val header: String?, val footer: String?, val specs: List<Spec>)
 
 @Composable
 fun MoreScreen(mainVm: MainViewModel, nav: AppNav, vm: MoreViewModel = viewModel()) {
-    val s by vm.state.collectAsState()
-    val main by mainVm.uiState.collectAsState()
+    val s by vm.state.collectAsStateWithLifecycle()
+    val main by mainVm.uiState.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) { vm.refresh(); onPauseOrDispose { } }
     // Recomputed when the mode or connection changes (the dynamic SOCKS port is per connection).
     val endpoints = remember(s.vpnMode, main.isRunning) {
@@ -111,6 +111,34 @@ fun MoreContent(
                     },
                     spec(stringResource(R.string.sx_set_sub_on_open), stringResource(R.string.sx_set_sub_on_open_sub), "subscription update refresh launch open") {
                         row { SatraSwitchRow(stringResource(R.string.sx_set_sub_on_open), s.subUpdateOnOpen, vm::setSubUpdateOnOpen, subtitle = stringResource(R.string.sx_set_sub_on_open_sub), icon = SatraIcons.Refresh, iconColor = c.info) }
+                    },
+                    spec(stringResource(R.string.sx_set_idle_stop), stringResource(R.string.sx_set_idle_stop_sub), "idle battery screen off stop disconnect") {
+                        row {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                SatraSwitchRow(
+                                    stringResource(R.string.sx_set_idle_stop), s.idleStopEnabled, vm::setIdleStopEnabled,
+                                    subtitle = stringResource(R.string.sx_set_idle_stop_sub), icon = SatraIcons.Moon, iconColor = c.info,
+                                )
+                                if (s.idleStopEnabled) {
+                                    Spacer(Modifier.height(10.dp))
+                                    val idleOptions = com.v2ray.ang.handler.IdleAutoStop.OPTIONS.map { minutes ->
+                                        stringResource(
+                                            when (minutes) {
+                                                30L -> R.string.sx_idle_30m
+                                                60L -> R.string.sx_idle_1h
+                                                120L -> R.string.sx_idle_2h
+                                                else -> R.string.sx_idle_4h
+                                            },
+                                        )
+                                    }
+                                    SatraSegmented(
+                                        idleOptions,
+                                        com.v2ray.ang.handler.IdleAutoStop.OPTIONS.indexOf(s.idleStopMinutes).coerceAtLeast(0),
+                                        { idx -> vm.setIdleStopMinutes(com.v2ray.ang.handler.IdleAutoStop.OPTIONS[idx]) },
+                                    )
+                                }
+                            }
+                        }
                     },
                     // The kill switch is a system VPN setting; it means nothing in Proxy-only mode.
                     if (!s.vpnMode) null else spec(stringResource(R.string.sx_set_killswitch), stringResource(R.string.sx_set_killswitch_sub), "always-on lockdown block kill") {

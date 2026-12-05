@@ -7,6 +7,15 @@
     <string name="sx_notif_warn_body">%1$s of %2$s used %3$s.</string>
     <string name="sx_notif_global_title">Data limit reached</string>
     <string name="sx_notif_global_body">You used your %1$s limit for %2$s, so the VPN was turned off.</string>
+    <string name="sx_notif_idle_title">VPN turned off</string>
+    <string name="sx_notif_idle_body">The screen was off and no traffic moved for a long time, so the VPN was stopped to save battery.</string>
+    <string name="sx_set_idle_stop">Turn off when idle</string>
+    <string name="sx_set_idle_stop_sub">Stops the VPN after the screen has been off and there is no traffic for the selected time</string>
+    <string name="sx_set_idle_after">Idle timeout</string>
+    <string name="sx_idle_30m">30 min</string>
+    <string name="sx_idle_1h">1 hour</string>
+    <string name="sx_idle_2h">2 hours</string>
+    <string name="sx_idle_4h">4 hours</string>
     <string name="sx_period_today">today</string>
     <string name="sx_period_this_week">this week</string>
     <string name="sx_period_this_month">this month</string>

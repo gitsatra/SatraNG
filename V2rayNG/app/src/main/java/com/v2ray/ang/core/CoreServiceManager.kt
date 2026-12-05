@@ -20,6 +20,7 @@ import com.v2ray.ang.enums.BrowserDialerMode
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.UsageSampler
+import com.v2ray.ang.handler.UsageStore
 import com.v2ray.ang.handler.InboundSocketReaper
 import com.v2ray.ang.handler.UsageLimitEngine
 import com.v2ray.ang.handler.MmkvManager
@@ -50,7 +51,8 @@ import java.lang.ref.SoftReference
 
 object CoreServiceManager {
 
-    private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
+    // Lazy: touching this object (QS tile, widget, UI) must not load libgojni and its Go runtime.
+    private val coreController: CoreController by lazy { CoreNativeManager.newCoreController(CoreCallback()) }
     private val mMsgReceive = ReceiveMessageHandler()
     private var currentConfig: ProfileItem? = null
     private var processFinder: XrayProcessFinder? = null
@@ -91,7 +93,13 @@ object CoreServiceManager {
      * Checks if the V2Ray service is running.
      * @return True if the service is running, false otherwise.
      */
-    fun isRunning() = coreController.isRunning
+    fun isRunning(): Boolean {
+        // A service instance in this process owns the native core; ask it directly.
+        if (serviceControl?.get() != null) return coreController.isRunning
+        // Other processes (UI, :tasks, a QS tile waking :daemon) read the daemon's published
+        // heartbeat instead, so they never load the native core just to check the state.
+        return UsageStore.isRunningPublished()
+    }
 
     /**
      * Gets the name of the currently running server.

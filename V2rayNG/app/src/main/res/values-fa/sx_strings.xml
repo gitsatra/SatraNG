@@ -7,6 +7,15 @@
     <string name="sx_notif_warn_body">%1$s از %2$s %3$s مصرف شده است.</string>
     <string name="sx_notif_global_title">سقف حجم تمام شد</string>
     <string name="sx_notif_global_body">سقف %1$s شما برای %2$s پر شد و VPN خاموش شد.</string>
+    <string name="sx_notif_idle_title">VPN خاموش شد</string>
+    <string name="sx_notif_idle_body">صفحه نمایش مدت طولانی خاموش بود و ترافیکی رد و بدل نشد؛ برای صرفه‌جویی در باتری VPN خاموش شد.</string>
+    <string name="sx_set_idle_stop">خاموش‌کردن در حالت بیکار</string>
+    <string name="sx_set_idle_stop_sub">اگر صفحه نمایش برای مدت انتخابی خاموش بماند و ترافیکی نباشد، VPN خودکار خاموش می‌شود</string>
+    <string name="sx_set_idle_after">مدت بیکاری</string>
+    <string name="sx_idle_30m">۳۰ دقیقه</string>
+    <string name="sx_idle_1h">۱ ساعت</string>
+    <string name="sx_idle_2h">۲ ساعت</string>
+    <string name="sx_idle_4h">۴ ساعت</string>
     <string name="sx_period_today">امروز</string>
     <string name="sx_period_this_week">این هفته</string>
     <string name="sx_period_this_month">این ماه</string>

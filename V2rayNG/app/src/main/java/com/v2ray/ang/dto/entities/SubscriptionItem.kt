@@ -7,7 +7,7 @@ data class SubscriptionItem(
     val addedTime: Long = System.currentTimeMillis(),
     var lastUpdated: Long = -1,
     var autoUpdate: Boolean = true,
-    var updateInterval: Long = 15, // in minutes; SatraNG refreshes every 15 minutes by default
+    var updateInterval: Long = 180, // in minutes; quota also refreshes on open/pull, so no need to poll often
     var prevProfile: String? = null,
     var nextProfile: String? = null,
     var filter: String? = null,

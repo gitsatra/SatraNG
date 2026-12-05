@@ -202,25 +202,65 @@ object UsageStore {
 
     // ---------- live ----------
 
+    /**
+     * One packed key instead of seven: every encode is a synchronous mmap write in multi-process
+     * mode, and the daemon publishes this on each sample (1 Hz on screen, 0.2 Hz off).
+     */
+    private const val KEY_LIVE = "live"
+    private const val LIVE_FRESH_MS = 6_000L
+
     fun publishLive(live: LiveUsage) {
-        kv.encode("live:run", live.running)
-        kv.encode("live:up", live.upBps)
-        kv.encode("live:dn", live.downBps)
-        kv.encode("live:ss", live.sessionStartMs)
-        kv.encode("live:su", live.sessionUp)
-        kv.encode("live:sd", live.sessionDown)
-        kv.encode("live:ts", live.updatedAt)
+        kv.encode(
+            KEY_LIVE,
+            "${if (live.running) 1 else 0}|${live.upBps}|${live.downBps}|" +
+                "${live.sessionStartMs}|${live.sessionUp}|${live.sessionDown}|${live.updatedAt}",
+        )
+    }
+
+    /** Last published record regardless of age (session recovery, stop bookkeeping). */
+    fun lastLive(): LiveUsage {
+        val raw = kv.decodeString(KEY_LIVE)
+        if (raw != null) {
+            val p = raw.split('|')
+            if (p.size == 7) {
+                return LiveUsage(
+                    running = p[0] == "1",
+                    upBps = p[1].toLongOrNull() ?: 0L,
+                    downBps = p[2].toLongOrNull() ?: 0L,
+                    sessionStartMs = p[3].toLongOrNull() ?: 0L,
+                    sessionUp = p[4].toLongOrNull() ?: 0L,
+                    sessionDown = p[5].toLongOrNull() ?: 0L,
+                    updatedAt = p[6].toLongOrNull() ?: 0L,
+                )
+            }
+        }
+        // Upgrade path: the seven separate keys written by earlier versions.
+        return LiveUsage(
+            running = kv.decodeBool("live:run", false),
+            upBps = kv.decodeLong("live:up", 0L),
+            downBps = kv.decodeLong("live:dn", 0L),
+            sessionStartMs = kv.decodeLong("live:ss", 0L),
+            sessionUp = kv.decodeLong("live:su", 0L),
+            sessionDown = kv.decodeLong("live:sd", 0L),
+            updatedAt = kv.decodeLong("live:ts", 0L),
+        )
     }
 
     fun live(nowMs: Long = System.currentTimeMillis()): LiveUsage {
-        val ts = kv.decodeLong("live:ts", 0L)
-        val running = kv.decodeBool("live:run", false) && nowMs - ts < 6_000L
-        if (!running) return LiveUsage(running = false, updatedAt = ts)
-        return LiveUsage(
-            true,
-            kv.decodeLong("live:up", 0L), kv.decodeLong("live:dn", 0L),
-            kv.decodeLong("live:ss", 0L), kv.decodeLong("live:su", 0L), kv.decodeLong("live:sd", 0L), ts,
-        )
+        val last = lastLive()
+        if (!last.running || nowMs - last.updatedAt >= LIVE_FRESH_MS) {
+            return LiveUsage(running = false, updatedAt = last.updatedAt)
+        }
+        return last
+    }
+
+    /**
+     * Daemon-published running state for other processes (UI, :tasks). The window is wider than
+     * [live] so a doze-frozen daemon is not reported as stopped the moment the app wakes up.
+     */
+    fun isRunningPublished(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val last = lastLive()
+        return last.running && nowMs - last.updatedAt < 90_000L
     }
 
     // ---------- rule runtime ----------
